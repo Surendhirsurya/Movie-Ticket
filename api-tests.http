@@ -1,0 +1,194 @@
+### Movie Ticket Booking System - API Verification Tests
+# Use VS Code REST Client extension to run these directly, or copy the payloads for Postman/curl.
+
+@baseUrl = http://localhost:5000/api
+@adminToken = {{loginAdmin.response.body.data.token}}
+@userAToken = {{loginUserA.response.body.data.token}}
+@userBToken = {{loginUserB.response.body.data.token}}
+
+@movieId = {{createMovie.response.body.data._id}}
+@theaterId = {{createTheater.response.body.data._id}}
+@showId = {{createShow.response.body.data._id}}
+
+
+### 1. Register User A
+# @name registerUserA
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "User Alice",
+  "email": "alice@example.com",
+  "password": "password123"
+}
+
+### 2. Login User A
+# @name loginUserA
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "alice@example.com",
+  "password": "password123"
+}
+
+### 3. Register User B
+# @name registerUserB
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "User Bob",
+  "email": "bob@example.com",
+  "password": "password123"
+}
+
+### 4. Login User B
+# @name loginUserB
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "bob@example.com",
+  "password": "password123"
+}
+
+
+### 5. Create a Movie (Requires Auth token, using Alice's token here)
+# @name createMovie
+POST {{baseUrl}}/movies
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "title": "Inception",
+  "language": "English",
+  "genre": "Sci-Fi",
+  "duration": 148,
+  "description": "A thief who steals corporate secrets through the use of dream-sharing technology.",
+  "posterUrl": "https://example.com/inception.jpg"
+}
+
+### 6. Get Movies (First Call: MongoDB fetch + Caches to Redis)
+GET {{baseUrl}}/movies
+
+### 7. Get Movies (Second Call: Fetches from Redis Cache with log "Serving movies list from Redis Cache")
+GET {{baseUrl}}/movies
+
+### 8. Get Movie by ID
+GET {{baseUrl}}/movies/{{movieId}}
+
+
+### 9. Create a Theater (Requires Auth)
+# @name createTheater
+POST {{baseUrl}}/theaters
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "name": "Grand Cinema Hall",
+  "city": "Metropolis",
+  "screens": [
+    {
+      "name": "Screen 1",
+      "capacity": 150
+    },
+    {
+      "name": "Screen 2",
+      "capacity": 100
+    }
+  ]
+}
+
+### 10. Get Theaters
+GET {{baseUrl}}/theaters
+
+
+### 11. Create a Show (Requires Auth)
+# @name createShow
+POST {{baseUrl}}/shows
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "movieId": "{{movieId}}",
+  "theaterId": "{{theaterId}}",
+  "showTime": "2026-07-20T18:00:00.000Z",
+  "price": 12.50,
+  "totalSeats": 100
+}
+
+### 12. Get Shows
+GET {{baseUrl}}/shows
+
+
+### 13. User A locks seats A1 and A2
+# @name lockSeatsUserA
+POST {{baseUrl}}/seats/lock
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "showId": "{{showId}}",
+  "seats": ["A1", "A2"]
+}
+
+### 14. User B tries to lock seat A1 (Expected to fail: "Seat already locked by another user")
+POST {{baseUrl}}/seats/lock
+Authorization: Bearer {{userBToken}}
+Content-Type: application/json
+
+{
+  "showId": "{{showId}}",
+  "seats": ["A1", "B1"]
+}
+
+### 15. User A releases seat A2
+POST {{baseUrl}}/seats/release
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "showId": "{{showId}}",
+  "seats": ["A2"]
+}
+
+### 16. User B now locks seat A2 (Expected to succeed because User A released it)
+POST {{baseUrl}}/seats/lock
+Authorization: Bearer {{userBToken}}
+Content-Type: application/json
+
+{
+  "showId": "{{showId}}",
+  "seats": ["A2"]
+}
+
+### 17. User A confirms booking for seat A1 (Only A1, since A2 was released)
+# @name createBookingUserA
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{userAToken}}
+Content-Type: application/json
+
+{
+  "showId": "{{showId}}",
+  "seats": ["A1"]
+}
+
+### 18. User B confirms booking for seat A2
+# @name createBookingUserB
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{userBToken}}
+Content-Type: application/json
+
+{
+  "showId": "{{showId}}",
+  "seats": ["A2"]
+}
+
+### 19. Get My Bookings (Alice's Bookings)
+GET {{baseUrl}}/bookings/my
+Authorization: Bearer {{userAToken}}
+
+### 20. Get My Bookings (Bob's Bookings)
+GET {{baseUrl}}/bookings/my
+Authorization: Bearer {{userBToken}}
